@@ -10,7 +10,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ContextSwitcher } from './context_switcher';
-import type { ContextSwitcherProps, SpaceItem } from './types';
+import type { ContextSwitcherProjectsConfig, ContextSwitcherProps, SpaceItem } from './types';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverClose, waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
@@ -236,5 +236,119 @@ describe('ContextSwitcher', () => {
     expect(onSubmenuFooterActionClick).toHaveBeenCalledTimes(1);
     await waitForEuiPopoverClose();
     expect(trigger).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  describe('projects in the environment submenu', () => {
+    const buildProjects = (
+      overrides?: Partial<ContextSwitcherProjectsConfig>
+    ): ContextSwitcherProjectsConfig => ({
+      items: [
+        { id: 'current', name: 'My Awesome Project', isCurrent: true },
+        { id: 'other', name: 'Other project', badge: 'Observability' },
+        { id: 'no-url', name: 'No URL project', disabled: true },
+      ],
+      onSelect: jest.fn(),
+      ...overrides,
+    });
+
+    const openSubmenu = async (props: ContextSwitcherProps) => {
+      const user = userEvent.setup();
+      render(<ContextSwitcher {...props} />);
+      const trigger = screen.getByTestId('contextSwitcherTriggerButton');
+      await user.click(trigger);
+      await waitForEuiPopoverOpen();
+      await user.click(screen.getByTestId('contextSwitcherEnvironmentRow'));
+      return { user, trigger };
+    };
+
+    it('calls onSubmenuOpen each time the submenu opens', async () => {
+      const onSubmenuOpen = jest.fn();
+      const { user } = await openSubmenu(
+        buildProps({ environmentContext: buildEnvironmentContext({ onSubmenuOpen }) })
+      );
+      expect(onSubmenuOpen).toHaveBeenCalledTimes(1);
+
+      await user.click(screen.getByTestId('contextSwitcherSubmenuBackButton'));
+      await user.click(screen.getByTestId('contextSwitcherEnvironmentRow'));
+      expect(onSubmenuOpen).toHaveBeenCalledTimes(2);
+    });
+
+    it('lists the projects above the links, with the current one checked', async () => {
+      await openSubmenu(
+        buildProps({ environmentContext: buildEnvironmentContext({ projects: buildProjects() }) })
+      );
+
+      expect(screen.getByTestId('project-current')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('project-other')).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getByTestId('project-no-url')).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByText('Observability')).toBeInTheDocument();
+      expect(screen.getByTestId('contextSwitcherSubmenuItem-manage')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextSwitcherSpacesSearchInput')).not.toBeInTheDocument();
+    });
+
+    it('calls projects.onSelect and closes the popover when a project is selected', async () => {
+      const projects = buildProjects();
+      const { user, trigger } = await openSubmenu(
+        buildProps({ environmentContext: buildEnvironmentContext({ projects }) })
+      );
+
+      await user.click(screen.getByTestId('project-other'));
+
+      expect(projects.onSelect).toHaveBeenCalledWith('other', expect.any(Object));
+      await waitForEuiPopoverClose();
+      expect(trigger).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('keeps the popover open for cmd/ctrl click on a project', async () => {
+      const projects = buildProjects();
+      const { user, trigger } = await openSubmenu(
+        buildProps({ environmentContext: buildEnvironmentContext({ projects }) })
+      );
+
+      await user.keyboard('{Meta>}');
+      await user.click(screen.getByTestId('project-other'));
+      await user.keyboard('{/Meta}');
+
+      expect(projects.onSelect).toHaveBeenCalledWith(
+        'other',
+        expect.objectContaining({ metaKey: true })
+      );
+      expect(trigger).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('does nothing when the current project is selected', async () => {
+      const projects = buildProjects();
+      const { user, trigger } = await openSubmenu(
+        buildProps({ environmentContext: buildEnvironmentContext({ projects }) })
+      );
+
+      await user.click(screen.getByTestId('project-current'));
+
+      expect(projects.onSelect).not.toHaveBeenCalled();
+      expect(trigger).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('shows a loading state while the projects load', async () => {
+      await openSubmenu(
+        buildProps({
+          environmentContext: buildEnvironmentContext({
+            projects: buildProjects({ items: [], isLoading: true }),
+          }),
+        })
+      );
+
+      expect(screen.getByText('Loading projects')).toBeInTheDocument();
+    });
+
+    it('shows only the links when there are no projects', async () => {
+      await openSubmenu(
+        buildProps({
+          environmentContext: buildEnvironmentContext({ projects: buildProjects({ items: [] }) }),
+        })
+      );
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextSwitcherSubmenuItem-manage')).toBeInTheDocument();
+    });
   });
 });

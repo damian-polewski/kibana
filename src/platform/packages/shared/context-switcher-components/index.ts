@@ -12,6 +12,8 @@ export type {
   ContextSwitcherProps,
   ContextSwitcherSpacesConfig,
   ContextSwitcherEnvironmentConfig,
+  ContextSwitcherProjectsConfig,
+  ProjectItem,
   SpaceItem,
   LinksListItem,
   ActionConfig,

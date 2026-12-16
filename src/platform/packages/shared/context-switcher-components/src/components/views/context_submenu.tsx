@@ -22,6 +22,8 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { LinksList } from '../links_list';
 import { Footer } from '../footer';
+import { SelectableList } from '../selectable_list';
+import type { SelectableListItem, SelectableListProps } from '../selectable_list';
 import type { ActionConfig, LinksListItem } from '../types';
 
 const BACK_BUTTON_ARIA_LABEL = i18n.translate(
@@ -30,15 +32,30 @@ const BACK_BUTTON_ARIA_LABEL = i18n.translate(
     defaultMessage: 'Back',
   }
 );
+const PROJECTS_LOADING_MESSAGE = i18n.translate(
+  'contextSwitcherComponents.contextSubmenuView.projectsLoadingMessage',
+  {
+    defaultMessage: 'Loading projects',
+  }
+);
+
+export interface ContextSubmenuProjectsProps {
+  readonly items: ReadonlyArray<SelectableListItem>;
+  readonly isLoading?: boolean;
+  readonly onSelect: SelectableListProps['onSelect'];
+}
+
 export interface ContextSubmenuViewProps {
   readonly title: ReactNode;
   readonly onBack: () => void;
   readonly items: ReadonlyArray<LinksListItem>;
   readonly footerAction?: ActionConfig;
+  readonly projects?: ContextSubmenuProjectsProps;
 }
 
 /**
- * The submenu view for the environment context that contains the title, the links list and the footer action.
+ * The submenu view for the environment context that contains the title, the optional projects list,
+ * the links list and the footer action.
  */
 
 export const ContextSubmenuView = ({
@@ -46,7 +63,10 @@ export const ContextSubmenuView = ({
   onBack,
   items,
   footerAction,
+  projects,
 }: ContextSubmenuViewProps) => {
+  const showProjects = !!projects && (projects.isLoading || projects.items.length > 0);
+
   return (
     <>
       <EuiPopoverTitle
@@ -73,6 +93,19 @@ export const ContextSubmenuView = ({
           <EuiFlexItem grow={false}>{title}</EuiFlexItem>
         </EuiFlexGroup>
       </EuiPopoverTitle>
+
+      {showProjects && (
+        <>
+          <SelectableList
+            id="contextSwitcherProjectsList"
+            items={projects.items}
+            isLoading={projects.isLoading}
+            loadingMessage={PROJECTS_LOADING_MESSAGE}
+            onSelect={projects.onSelect}
+          />
+          {items.length > 0 && <EuiHorizontalRule margin="xs" />}
+        </>
+      )}
 
       <LinksList items={items} />
 

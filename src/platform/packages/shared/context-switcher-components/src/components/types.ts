@@ -42,6 +42,24 @@ export interface ContextSwitcherSpacesConfig {
   isLoading?: boolean;
 }
 
+export interface ProjectItem {
+  id: string;
+  name: string;
+  /** Optional badge shown at the end of the row (e.g. the project's solution). */
+  badge?: ReactNode;
+  /** Marks the project the user is in. */
+  isCurrent?: boolean;
+  /** A disabled project is listed but cannot be selected (e.g. it has no Kibana URL). */
+  disabled?: boolean;
+}
+
+export interface ContextSwitcherProjectsConfig {
+  items: ProjectItem[];
+  isLoading?: boolean;
+  /** Called when the user selects a project other than the current one. */
+  onSelect: (projectId: string, event: MouseEvent | KeyboardEvent) => void;
+}
+
 export interface ContextSwitcherEnvironmentConfig {
   /** Determines static labels (e.g. "My projects" vs "My deployments"). */
   environmentType: 'project' | 'deployment';
@@ -50,6 +68,13 @@ export interface ContextSwitcherEnvironmentConfig {
   submenuItems: LinksListItem[];
   /** Submenu footer action (e.g. "Create project"). */
   submenuFooterAction?: ActionConfig;
+  /**
+   * Projects listed in the submenu above the links. The list is hidden while it is empty and not
+   * loading, so a failed load leaves only the links.
+   */
+  projects?: ContextSwitcherProjectsConfig;
+  /** Called each time the submenu opens, e.g. to load `projects` lazily. */
+  onSubmenuOpen?: () => void;
 }
 
 export interface ContextSwitcherProps {

@@ -27,8 +27,13 @@ import { ContextSubmenuView } from './views/context_submenu';
 import type { ContextSubmenuViewProps } from './views/context_submenu';
 import { ContextSwitcherTriggerButton } from './context_switcher_trigger_button';
 import type { ActionConfig, LinksListItem } from './types';
-import { POPOVER_WIDTH_PX, type ContextSwitcherProps, type SpaceItem } from './types';
-import type { SelectableListItem } from './selectable_list';
+import {
+  POPOVER_WIDTH_PX,
+  type ContextSwitcherProps,
+  type ProjectItem,
+  type SpaceItem,
+} from './types';
+import type { SelectableListItem, SelectableListProps } from './selectable_list';
 
 const SEARCH_THRESHOLD = 15;
 
@@ -58,20 +63,37 @@ const mapSpaceToSelectableItem = (space: SpaceItem, activeId: string): Selectabl
   'data-test-subj': `space-${space.id}`,
 });
 
+const mapProjectToSelectableItem = (project: ProjectItem): SelectableListItem => ({
+  id: project.id,
+  label: project.name,
+  checked: project.isCurrent,
+  disabled: project.disabled,
+  prepend: <EuiAvatar type="space" name={project.name} size="s" />,
+  append: project.badge,
+  'data-test-subj': `project-${project.id}`,
+});
+
 type PopoverViewId = 'root' | 'environment' | 'spaces';
 
 interface TwoStepContentProps {
   readonly rootView: Omit<ContextMenuViewProps, 'onClickEnvironmentRow' | 'onClickSpacesRow'>;
   readonly environmentSubmenuView: Omit<ContextSubmenuViewProps, 'onBack'>;
   readonly spacesSubmenuView: Omit<SpacesListViewProps, 'onBack'>;
+  readonly onEnvironmentSubmenuOpen?: () => void;
 }
 
 const TwoStepContent = ({
   rootView,
   environmentSubmenuView,
   spacesSubmenuView,
+  onEnvironmentSubmenuOpen,
 }: TwoStepContentProps) => {
   const [view, setView] = useState<PopoverViewId>('root');
+
+  const openEnvironmentSubmenu = useCallback(() => {
+    onEnvironmentSubmenuOpen?.();
+    setView('environment');
+  }, [onEnvironmentSubmenuOpen]);
 
   if (view === 'environment') {
     return <ContextSubmenuView {...environmentSubmenuView} onBack={() => setView('root')} />;
@@ -82,7 +104,7 @@ const TwoStepContent = ({
   return (
     <ContextMenuView
       {...rootView}
-      onClickEnvironmentRow={() => setView('environment')}
+      onClickEnvironmentRow={openEnvironmentSubmenu}
       onClickSpacesRow={() => setView('spaces')}
     />
   );
@@ -146,6 +168,31 @@ export const ContextSwitcher = ({
       closePopover();
     },
     [spaces, closePopover]
+  );
+
+  const environmentProjects = environmentContext?.projects;
+
+  const projectItems = useMemo(
+    () => environmentProjects?.items.map(mapProjectToSelectableItem),
+    [environmentProjects]
+  );
+
+  const handleProjectSelect = useCallback<SelectableListProps['onSelect']>(
+    ({ item, event }) => {
+      if (!environmentProjects || item.checked) {
+        return;
+      }
+
+      environmentProjects.onSelect(item.id, event);
+
+      // Keep popover open when opening in a new tab/window (cmd/ctrl/shift).
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+
+      closePopover();
+    },
+    [environmentProjects, closePopover]
   );
 
   const withClosePopover = useCallback(
@@ -300,8 +347,17 @@ export const ContextSwitcher = ({
             title: SUBMENU_TITLES[environmentContext.environmentType],
             items: environmentItemsWithClose,
             footerAction: withClosePopoverAction(environmentContext.submenuFooterAction),
+            projects:
+              environmentProjects && projectItems
+                ? {
+                    items: projectItems,
+                    isLoading: environmentProjects.isLoading,
+                    onSelect: handleProjectSelect,
+                  }
+                : undefined,
           }}
           spacesSubmenuView={spacesViewProps}
+          onEnvironmentSubmenuOpen={environmentContext.onSubmenuOpen}
         />
       )}
     </EuiPopover>
