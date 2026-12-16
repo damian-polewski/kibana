@@ -21,6 +21,7 @@ import {
   useEnvironmentContext,
   useFooterLinks,
   useManagementActions,
+  useServerlessProjects,
   useSpaceItems,
 } from './hooks';
 import { ENTER_SPACE_PATH, SPACE_SEARCH_COUNT_THRESHOLD } from '../../common';
@@ -67,11 +68,25 @@ const ContextSwitcherInner = ({
     serverlessProjectType: isServerless ? cloud?.serverless.projectType : undefined,
   });
 
-  const environmentContext = useEnvironmentContext({
+  const baseEnvironmentContext = useEnvironmentContext({
     cloud,
     http: core.http,
     isServerless,
   });
+
+  const { projects, onSubmenuOpen } = useServerlessProjects({
+    http: core.http,
+    isServerless,
+    currentProjectId: cloud?.serverless.projectId,
+  });
+
+  const environmentContext = useMemo(
+    () =>
+      baseEnvironmentContext && projects
+        ? { ...baseEnvironmentContext, projects, onSubmenuOpen }
+        : baseEnvironmentContext,
+    [baseEnvironmentContext, projects, onSubmenuOpen]
+  );
 
   const footerLinks = useFooterLinks({
     application: core.application,
