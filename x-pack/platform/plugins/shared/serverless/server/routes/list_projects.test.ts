@@ -54,7 +54,9 @@ describe('List serverless projects route', () => {
         security: {
           authc: {
             uiam:
-              start.getEphemeralToken === null ? null : { getEphemeralToken: start.getEphemeralToken },
+              start.getEphemeralToken === null
+                ? null
+                : { getEphemeralToken: start.getEphemeralToken },
           },
         },
       },
@@ -89,6 +91,10 @@ describe('List serverless projects route', () => {
           alias: `${type}-alias`,
           region_id: 'aws-us-east-1',
           cloud_id: 'cloud-id',
+          endpoints: {
+            elasticsearch: `https://${type}.es.example.test`,
+            kibana: `https://${type}.kb.example.test`,
+          },
         },
       ],
     };
@@ -204,6 +210,7 @@ describe('List serverless projects route', () => {
           name: 'elasticsearch project',
           alias: 'elasticsearch-alias',
           region_id: 'aws-us-east-1',
+          kibana_url: 'https://elasticsearch.kb.example.test',
         },
         {
           type: 'observability',
@@ -211,6 +218,7 @@ describe('List serverless projects route', () => {
           name: 'observability project',
           alias: 'observability-alias',
           region_id: 'aws-us-east-1',
+          kibana_url: 'https://observability.kb.example.test',
         },
         {
           type: 'security',
@@ -218,6 +226,7 @@ describe('List serverless projects route', () => {
           name: 'security project',
           alias: 'security-alias',
           region_id: 'aws-us-east-1',
+          kibana_url: 'https://security.kb.example.test',
         },
         {
           type: 'vectordb',
@@ -225,6 +234,7 @@ describe('List serverless projects route', () => {
           name: 'vectordb project',
           alias: 'vectordb-alias',
           region_id: 'aws-us-east-1',
+          kibana_url: 'https://vectordb.kb.example.test',
         },
       ],
     });
@@ -264,10 +274,36 @@ describe('List serverless projects route', () => {
       kibanaResponseFactory
     );
 
-    expect(response.status).toBe(401);
+    // Not 401: the browser would log the user out of this Kibana.
+    expect(response.status).toBe(502);
     expect(JSON.stringify(response.payload)).not.toContain(EPHEMERAL_TOKEN);
     expect(JSON.stringify(response.payload)).not.toContain(CLIENT_AUTHENTICATION);
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain(EPHEMERAL_TOKEN);
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain(CLIENT_AUTHENTICATION);
+  });
+
+  it.each([
+    ['no endpoints', {}],
+    ['no Kibana endpoint', { endpoints: { elasticsearch: 'https://es.example.test' } }],
+    ['a Kibana endpoint that is not https', { endpoints: { kibana: 'http://kb.example.test' } }],
+    ['a Kibana endpoint that is not a URL', { endpoints: { kibana: 'not a url' } }],
+  ])('omits the Kibana URL for a project with %s', async (_label, extra) => {
+    const { routeHandler } = setup();
+    fetchMock.mockImplementation(async (input) => {
+      const type = String(input).split('/').pop();
+      const items = type === 'elasticsearch' ? [{ id: 'es-id', name: 'es project', ...extra }] : [];
+      return new Response(JSON.stringify({ items }), { status: 200 });
+    });
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.payload).toEqual({
+      projects: [{ type: 'elasticsearch', id: 'es-id', name: 'es project' }],
+    });
   });
 });

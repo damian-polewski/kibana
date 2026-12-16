@@ -29,6 +29,8 @@ export interface ServerlessProjectSummary {
   name: string;
   alias?: string;
   region_id?: string;
+  /** The project's Kibana URL, from `endpoints.kibana`. Absent when the API has none or it is not https. */
+  kibana_url?: string;
 }
 
 const PROJECT_LIST_TIMEOUT_MS = 30_000;
@@ -140,8 +142,10 @@ async function listProjectsOfType(
     throw Boom.badGateway(`Project API list for ${type} projects failed`);
   }
 
+  // A 401 from the project API is not a Kibana session failure. Passing it through would make the
+  // browser log the user out, so it is reported as a bad gateway.
   if (projectResponse.status === 401) {
-    throw Boom.unauthorized('Project API rejected the ephemeral token');
+    throw Boom.badGateway('Project API rejected the ephemeral token');
   }
 
   if (!projectResponse.ok) {
@@ -192,13 +196,29 @@ function readProject(
 
   const alias = readString(record.alias);
   const regionId = readString(record.region_id);
+  const kibanaUrl = readHttpsUrl(readEndpoint(record.endpoints, 'kibana'));
   return {
     type,
     id,
     name,
     ...(alias ? { alias } : {}),
     ...(regionId ? { region_id: regionId } : {}),
+    ...(kibanaUrl ? { kibana_url: kibanaUrl } : {}),
   };
+}
+
+function readEndpoint(endpoints: unknown, name: string): string | undefined {
+  if (!endpoints || typeof endpoints !== 'object') {
+    return undefined;
+  }
+  return readString((endpoints as Record<string, unknown>)[name]);
+}
+
+function readHttpsUrl(value: string | undefined): string | undefined {
+  if (!value || !URL.canParse(value)) {
+    return undefined;
+  }
+  return new URL(value).protocol === 'https:' ? value : undefined;
 }
 
 function readString(value: unknown): string | undefined {
